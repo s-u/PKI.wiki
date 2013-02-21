@@ -6,7 +6,7 @@ Public-key cryptography is essentially based on the ability to encrypt content w
 
 The above works fine with encryption, but for signing we need the inverse - we want to sign with the private key but only need public key to verify. The nice thing about RSA is that it is symmetric in the sense that if you encrypt with the private key, only the public key can encrypt it - exactly what we need.
 
-Note, however, standards only cover the encryption with public key and decryption with private key, not the other way around. Also signing is only covered with the private key. This is logical, but may be confusing when you are looking for APIs in both directions which don't necessarily exist (i.e. in software the symmetry typically doesn't exist).
+Note, however, standards (typically PKCS = Public-Key Cryptography Standards) only cover the encryption with public key and decryption with private key, not the other way around. Also signing is only covered with the private key. This is logical, but may be confusing when you are looking for APIs in both directions which don't necessarily exist (i.e. in software the symmetry typically doesn't exist).
 
 ## RSA Encryption
 
@@ -14,6 +14,61 @@ Since RSA encryption uses integers, the payload the encrypt has to be of a certa
 
 Anyway, OpenSSL provides two functions: `RSA_public_encrypt` and `RSA_private_decrypt` to encrypt and decrypt given set of bits. The two most useful padding schemes are `RSA_PKCS1_PADDING` (old from PKCS#1 v1.5 standard, 11+ bytes) and `RSA_PKCS1_OAEP_PADDING` (new from PKCS#1 v2.0, 41+ bytes).
 
-The relevant standards: [RFC2313](http://www.ietf.org/rfc/rfc2313.txt) for PKCS#1 v1.5 and [RFC2437](http://www.ietf.org/rfc/rfc2437.txt)
+The relevant standards: [RFC 2313](http://www.ietf.org/rfc/rfc2313.txt) for PKCS#1 v1.5 and [RFC 2437](http://www.ietf.org/rfc/rfc2437.txt) for PKCS#1 v2.0 (PKCS#1 = RSA Cryptography Standard)
 
 ## Key formats
+
+This is where the fun starts. Let's talk about the public key first - as we said it consists of the exponent _e_ and modulus _n_. How hard can it be to store two integers? Well, we'll see it can be made quite hard. You will typically see the public key in some form like this:
+
+    -----BEGIN PUBLIC KEY-----
+    MFwwDQYJKoZIhvcNAQEBBQADSwAwSAJBANrcc/WuHzMJSFZ7Rp0ZerVYmjOrBiJB
+    GEj77NLdbtSZdOZ/4z8c1vbkzsfjJdxPT6ldwpqy0Z+y5DrZKyg4cJECAwEAAQ==
+    -----END PUBLIC KEY-----
+
+It is the base64 encoding of the binary representation. The above is typically called "PEM". This originates in [RFC 1421](http://www.ietf.org/rfc/rfc1421.txt) which describes "Privacy Enhanced Mail" and (among other things which are not really used today) it essentially defined base64 encoding plus `-----BEGIN *-----` and `----END *-----` boundary lines. So if you decode the above into binary you get
+
+     [0] 30 5c 30 0d 06 09 2a 86 48 86 f7 0d 01 01 01 05 00 03 4b 00 30 48 02 41 00 da dc 73 f5 ae 1f 33
+    [32] 09 48 56 7b 46 9d 19 7a b5 58 9a 33 ab 06 22 41 18 48 fb ec d2 dd 6e d4 99 74 e6 7f e3 3f 1c d6
+    [64] f6 e4 ce c7 e3 25 dc 4f 4f a9 5d c2 9a b2 d1 9f b2 e4 3a d9 2b 28 38 70 91 02 03 01 00 01
+
+This is often called the DER format, which is in turn a canonicalized version of the ASN.1 (Abstract Syntax notation One) format. This is turn specifies the serialization of items into binary form. It tags each item with a type (first byte above `0x30` means "SEQUENCE") and specifies its length (second byte above `0x5c` means it is 92 bytes long -- above 127 it gets a little more complicated adding extra bytes). If you interpret the above, you get the following:
+
+    SEQUENCE(
+       SEQUENCE(
+          ObjectIdentifier: so(1) member-body(2) us(840) rsadsi(113549) pkcs(1) 1 1
+          NULL
+       )
+       BIT-STRING: SEQUENCE(
+          INTEGER:
+          INTEGER: 65537
+       )
+    )
+
+Eureka, we see two integers, but lot of other stuff. The "ObjectIdentifier" tells us that this is `rsaEncryption` defines by PKCS#1 standard. The above is "Subject Public Key Info" structure from the X.509 standard which defines the format of X.509 digital certificates (See [RFC 5280](http://www.ietf.org/rfc/rfc5280.txt) for details). The second sequence is the "AlgorithmIdentifier" section which in our case identifies RSA. The integers are in fact the modulus and exponent in big-endian format. The above format is commonly referred to as "X.509 subjectPublicKeyInfo". Just the bit-string inside consisting of the sequence of two integers is known as "PKCS#1 RSAPublicKey" since it is defined in the PKCS#1 standard.
+
+Another commonly encountered format is the one used by SSH2. You may have seen it if you use OpenSSH in as `ssh-rsa` in the `authorized_keys` file or your `id_rsa.pub` file. That one doesn't use ASN.1 but just <length><data> sequence with <length> being a 32-bit integer in big-endian format. The first entry is just the string "ssh-rsa" second is the exponent and third is the modulus. So the above key in binary SSH2 form would be
+
+     [0] 00 00 00 07 73 73 68 2d 72 73 61 00 00 00 03 01 00 01 00 00 00 41 00 da dc 73 f5 ae 1f 33 09 48
+    [32] 56 7b 46 9d 19 7a b5 58 9a 33 ab 06 22 41 18 48 fb ec d2 dd 6e d4 99 74 e6 7f e3 3f 1c d6 f6 e4
+    [64] ce c7 e3 25 dc 4f 4f a9 5d c2 9a b2 d1 9f b2 e4 3a d9 2b 28 38 70 91
+
+and in SSH2 PEM
+
+    ---- BEGIN SSH2 PUBLIC KEY ---- 
+    AAAAB3NzaC1yc2EAAAADAQABAAAAQQDa3HP1rh8zCUhWe0adGXq1WJozqwYiQRhI
+    ++zS3W7UmXTmf+M/HNb25M7H4yXcT0+pXcKastGfsuQ62SsoOHCR
+    ---- END SSH2 PUBLIC KEY ----
+
+This format is defined in [RFC 4716](http://www.ietf.org/rfc/rfc4716.txt) and the binary payload in [RFC 4253, Section 6.6](http://www.ietf.org/rfc/rfc4253.txt).
+
+OpenSSH uses the same encoding, but instead of PEM format it consists of one line with the algorithm prepended and the user@machine appended, so:
+
+    ssh-rsa AAAAB3NzaC1yc2E...4yXcT0+pXcKastGfsuQ62SsoOHCR foo@mymachine
+
+To recap, those are the most commonly used formats:
+
+* PKCS#1 RSAPublicKey [RFC 2313 7.1](http://www.ietf.org/rfc/rfc2313.txt), ASN.1-DER, PEM header `BEGIN RSA PUBLIC KEY`
+* X.509 SubjectPublicKeyInfo [RFC 5280](http://www.ietf.org/rfc/rfc5280.txt) (which just wraps RSAPublicKey), ASN.1-DER, PEM header `BEGIN PUBLIC KEY`
+* SSH2 [RFC 4716](http://www.ietf.org/rfc/rfc4716.txt), binary <int32 length><data>, pseudo-PEM header `BEGIN SSH2 PUBLIC KEY` - note that this uses 4 dashes and a space whereas PEM is 5 dashes
+
+You can tell the SSH from the ASN.1 simply by the frist letters in the base64 encoding -- the SSH one always starts with `AAAAB3` whereas the ASN.1 always starts with `M`.
