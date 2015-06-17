@@ -72,3 +72,7 @@ To recap, those are the most commonly used formats:
 * SSH2 [RFC 4716](http://www.ietf.org/rfc/rfc4716.txt), binary <int32 length><data>, pseudo-PEM header `BEGIN SSH2 PUBLIC KEY` - note that this uses 4 dashes and a space whereas PEM is 5 dashes
 
 You can tell the SSH from the ASN.1 simply by the frist letters in the base64 encoding -- the SSH one always starts with `AAAAB3` whereas the ASN.1 always starts with `M`.
+
+### Private keys
+
+The same chaos also applies the private keys. If a key has only `BEGIN PRIVATE KEY` header then it is a wrapped version of the actual key and thus ASN.1-DER encoded with and extra outer layer defining the type of key inside. The actual RSA key will start with `BEGIN RSA PRIVATE KEY` and which is the ASN.1-DER encoded list of modulus, exponents etc.
