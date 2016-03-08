@@ -1,4 +1,4 @@
-Information on using OpenSSL properly and the general use of RSA for encryption, signing etc. is somewhat scarcely documented. This pager attempts to put together some basic information learned from multiple sources. In retrospect it may seem trivial, but it look quite a while to assemble the pieces.
+Information on using OpenSSL properly and the general use of RSA for encryption, signing etc. is somewhat scarcely documented. This page attempts to put together some basic information learned from multiple sources. In retrospect it may seem trivial, but it look quite a while to assemble the pieces.
 
 ## Basics
 
@@ -31,7 +31,7 @@ It is the base64 encoding of the binary representation. The above is typically c
     [32] 09 48 56 7b 46 9d 19 7a b5 58 9a 33 ab 06 22 41 18 48 fb ec d2 dd 6e d4 99 74 e6 7f e3 3f 1c d6
     [64] f6 e4 ce c7 e3 25 dc 4f 4f a9 5d c2 9a b2 d1 9f b2 e4 3a d9 2b 28 38 70 91 02 03 01 00 01
 
-This is often called the DER format, which is in turn a canonicalized version of the ASN.1 (Abstract Syntax notation One) format. This is turn specifies the serialization of items into binary form. It tags each item with a type (first byte above `0x30` means "SEQUENCE") and specifies its length (second byte above `0x5c` means it is 92 bytes long -- above 127 it gets a little more complicated adding extra bytes). If you interpret the above, you get the following:
+This is often called the DER format, which is in turn a canonicalized version of the ASN.1 (Abstract Syntax Notation One) format. This is turn specifies the serialization of items into binary form. It tags each item with a type (first byte above `0x30` means "SEQUENCE") and specifies its length (second byte above `0x5c` means it is 92 bytes long -- above 127 it gets a little more complicated adding extra bytes). If you interpret the above, you get the following:
 
     SEQUENCE(
        SEQUENCE(
@@ -44,9 +44,9 @@ This is often called the DER format, which is in turn a canonicalized version of
        )
     )
 
-Eureka, we see two integers, but lot of other stuff. The "ObjectIdentifier" tells us that this is `rsaEncryption` defines by PKCS#1 standard. The above is "Subject Public Key Info" structure from the X.509 standard which defines the format of X.509 digital certificates (See [RFC 5280](http://www.ietf.org/rfc/rfc5280.txt) for details). The second sequence is the "AlgorithmIdentifier" section which in our case identifies RSA. The integers are in fact the modulus and exponent in big-endian format. The above format is commonly referred to as "X.509 subjectPublicKeyInfo". Just the bit-string inside consisting of the sequence of two integers is known as "PKCS#1 RSAPublicKey" since it is defined in the PKCS#1 standard.
+Eureka, we see two integers, but lot of other stuff. The "ObjectIdentifier" tells us that this is `rsaEncryption` defined by PKCS#1 standard. The above is "Subject Public Key Info" structure from the X.509 standard which defines the format of X.509 digital certificates (See [RFC 5280](http://www.ietf.org/rfc/rfc5280.txt) for details). The second sequence is the "AlgorithmIdentifier" section which in our case identifies RSA. The integers are in fact the modulus and exponent in big-endian format. The above format is commonly referred to as "X.509 subjectPublicKeyInfo". Just the bit-string inside consisting of the sequence of two integers is known as "PKCS#1 RSAPublicKey" since it is defined in the PKCS#1 standard.
 
-Another commonly encountered format is the one used by SSH2. You may have seen it if you use OpenSSH in as `ssh-rsa` in the `authorized_keys` file or your `id_rsa.pub` file. That one doesn't use ASN.1 but just <length><data> sequence with <length> being a 32-bit integer in big-endian format. The first entry is just the string "ssh-rsa" second is the exponent and third is the modulus. So the above key in binary SSH2 form would be
+Another commonly encountered format is the one used by SSH2. You may have seen it if you use OpenSSH as `ssh-rsa` in the `authorized_keys` file or your `id_rsa.pub` file. That one doesn't use ASN.1 but just <length><data> sequence with <length> being a 32-bit integer in big-endian format. The first entry is just the string "ssh-rsa" second is the exponent and third is the modulus. So the above key in binary SSH2 form would be
 
      [0] 00 00 00 07 73 73 68 2d 72 73 61 00 00 00 03 01 00 01 00 00 00 41 00 da dc 73 f5 ae 1f 33 09 48
     [32] 56 7b 46 9d 19 7a b5 58 9a 33 ab 06 22 41 18 48 fb ec d2 dd 6e d4 99 74 e6 7f e3 3f 1c d6 f6 e4
@@ -71,7 +71,7 @@ To recap, those are the most commonly used formats:
 * X.509 SubjectPublicKeyInfo [RFC 5280](http://www.ietf.org/rfc/rfc5280.txt) (which just wraps RSAPublicKey), ASN.1-DER, PEM header `BEGIN PUBLIC KEY`
 * SSH2 [RFC 4716](http://www.ietf.org/rfc/rfc4716.txt), binary <int32 length><data>, pseudo-PEM header `BEGIN SSH2 PUBLIC KEY` - note that this uses 4 dashes and a space whereas PEM is 5 dashes
 
-You can tell the SSH from the ASN.1 simply by the frist letters in the base64 encoding -- the SSH one always starts with `AAAAB3` whereas the ASN.1 always starts with `M`.
+You can tell the SSH from the ASN.1 simply by the first letters in the base64 encoding -- the SSH one always starts with `AAAAB3` whereas the ASN.1 always starts with `M`.
 
 ### Private keys
 
