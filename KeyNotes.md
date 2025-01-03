@@ -76,3 +76,61 @@ You can tell the SSH from the ASN.1 simply by the first letters in the base64 en
 ### Private keys
 
 The same chaos also applies the private keys. If a key has only `BEGIN PRIVATE KEY` header then it is a wrapped version of the actual key and thus ASN.1-DER encoded with and extra outer layer defining the type of key inside. The actual RSA key will start with `BEGIN RSA PRIVATE KEY` and which is the ASN.1-DER encoded list of modulus, exponents etc.
+
+## OpenPGP
+
+If you thought the above is complicated, then you have not seen anything yet - welcome to the nightmare which is OpenPGP. It is defined in a series of RFCs (most recent is [RFC9580](https://www.rfc-editor.org/rfc/rfc9580.html)], but unlike most other standards this one was not designed nor based on any serialization format, but rather cobbled together based on hastily created data-structures which changed in each iteration. That's why there are many "versions" of each structure which are entirely incompatible with each other so there is very limited support for those formats.
+
+The OpenPGP-based structure in DER format will start with `---BEGIN PGP` blocks. For example, the public keys start with `-----BEGIN PGP PUBLIC KEY BLOCK-----`. PKI provides unexported function `PKI:::PKI.parse.pgp.key()` which attempts to parse the binary representation of a PGP key:
+
+```
+## get a PGP key
+a = readLines("https://tukaani.org/misc/lasse_collin_pubkey.txt")
+## base64 decode the payload part
+bin = base64enc::base64decode(a[-grep("^---",a)])
+## parse
+> str(ki <- PKI:::PKI.parse.pgp.key(bin))
+List of 5
+ $ user.id     : chr "Lasse Collin <lasse.collin@tukaani.org>"
+ $ pub.key     :List of 5
+  ..$ algorithm: chr "RSA"
+  ..$ public   :Dotted pair list of 2
+  .. ..$ : raw [1:512] b1 83 f2 2e ...
+  .. ..$ : raw [1:3] 01 00 01
+  ..$ private  : NULL
+  ..$ created  : num 1.29e+09
+  ..$ user.id  : chr "Lasse Collin <lasse.collin@tukaani.org>"
+ $ priv.key    : NULL
+ $ pub.subkeys :Dotted pair list of 1
+  ..$ :List of 5
+  .. ..$ algorithm: chr "RSA"
+  .. ..$ public   :Dotted pair list of 2
+  .. .. ..$ : raw [1:512] bf c5 c0 a7 ...
+  .. .. ..$ : raw [1:3] 01 00 01
+  .. ..$ private  : NULL
+  .. ..$ created  : num 1.29e+09
+  .. ..$ user.id  : NULL
+ $ priv.subkeys: NULL
+```
+
+RSA keys are fortunately compatible so the first entry is the modulus and the second in the exponent, thus they can be converted or used as follows:
+
+```
+> PKI:::PKI.mkRSApubkey(ki$pub.key$public[[1]], k$pub.key$public[[2]], "PEM")
+ [1] "-----BEGIN PUBLIC KEY-----"                                      
+ [2] "MIICITANBgkqhkiG9w0BAQEFAAOCAg4AMIICCQKCAgCxg/IuXERlDB48JBWmF4Nx"
+ [3] "NUuuup1IhJAJyFGFSKh3OGAO2ArdsNuRLjANsFXA7m7P5eTFcG+BoHHuAVYmKnI3"
+ [4] "PPZtHVLnUt4pGItPczQZ2BE1WpcIayjGTBJeKItX3Npqg9D/odO9WWS1i3FQPVdr"
+ [5] "Ln0YH37/BA66jeMQCRo7g7GLpaNfIrvYGsqTbxCwsmA37rpE7oyU4Yrf74HT091W"
+ [6] "BsRIoq/MelhbxTDMR8eu/dUGZQVcKj3lN55RepwWwUUKyqarY0zMt4HkFJ7v7yRL"
+ [7] "+Cvzy92Ouv4Wf2FlhNtEs5LE4TaxW0PO5AEmUoKjX87SezQK0f652018b4u6Ex52"
+ [8] "cY7p+n5TII/UyoowH6+tY8UHo9ybfStrqgNE/mY2bhA6+AwCaOUGsFzVVPTbjtxL"
+ [9] "3HacUP/jlA1h78V8VTvTs5d55iG7jSqR9o05wje8rwNiXXK0xtiJahyNzL97Kn/D"
+[10] "gPSqPIi45G+8nxWSPFM5eunBKRl9vAnsvwrdPRsR6YR3uMHTuVhQX9/CY891MHka"
+[11] "ZJ6wydWtKt3yQwJLYqwo5d4DwnUXCduUwSKv+6RmtWI5ZmTQYOcBRcZyGKml9X9Q"
+[12] "8iSbm6cnpFXmLrNQwCJN+D3SiYGcMtbltZo0ysPMa6Xj5xFaYqWk/BI4iLb2Gs+B"
+[13] "yGo/+a0Eq4XYBMOpitNniQIDAQAB"                                    
+[14] "-----END PUBLIC KEY-----"                                        
+> .POSIXct(ki$pub.key$created, "GMT")
+[1] "2010-10-24 13:50:10 GMT"
+```
