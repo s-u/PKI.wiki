@@ -70,6 +70,7 @@ To recap, those are the most commonly used formats:
 * PKCS#1 RSAPublicKey [RFC 2313 7.1](http://www.ietf.org/rfc/rfc2313.txt), ASN.1-DER, PEM header `BEGIN RSA PUBLIC KEY`
 * X.509 SubjectPublicKeyInfo [RFC 5280](http://www.ietf.org/rfc/rfc5280.txt) (which just wraps RSAPublicKey), ASN.1-DER, PEM header `BEGIN PUBLIC KEY`
 * SSH2 [RFC 4716](http://www.ietf.org/rfc/rfc4716.txt), binary <int32 length><data>, pseudo-PEM header `BEGIN SSH2 PUBLIC KEY` - note that this uses 4 dashes and a space whereas PEM is 5 dashes
+* PGP (PEM header `BEGIN PGP PUBLIC KEY BLOCK`) uses something entirely different - see OpenPGP section below
 
 You can tell the SSH from the ASN.1 simply by the first letters in the base64 encoding -- the SSH one always starts with `AAAAB3` whereas the ASN.1 always starts with `M`.
 
@@ -79,44 +80,43 @@ The same chaos also applies the private keys. If a key has only `BEGIN PRIVATE K
 
 ## OpenPGP
 
-If you thought the above is complicated, then you have not seen anything yet - welcome to the nightmare which is OpenPGP. It is defined in a series of RFCs (most recent is [RFC9580](https://www.rfc-editor.org/rfc/rfc9580.html)], but unlike most other standards this one was not designed nor based on any serialization format, but rather cobbled together based on hastily created data-structures which changed in each iteration. That's why there are many "versions" of each structure which are entirely incompatible with each other so there is very limited support for those formats.
+If you thought the above is complicated, then you have not seen anything yet - welcome to the nightmare which is OpenPGP. It is defined in a series of RFCs (most recent is [RFC9580](https://www.rfc-editor.org/rfc/rfc9580.html)), but unlike most other standards this one was not designed nor based on any serialization format, but rather cobbled together based on hastily created data-structures which changed in each iteration. That's why there are many "versions" of each structure which are entirely incompatible with each other so there is very limited support for those formats (probably the only readable implementation is by [BouncyCastle](https://github.com/bcgit/bc-java)).
 
-The OpenPGP-based structure in DER format will start with `---BEGIN PGP` blocks. For example, the public keys start with `-----BEGIN PGP PUBLIC KEY BLOCK-----`. PKI provides unexported function `PKI:::PKI.parse.pgp.key()` which attempts to parse the binary representation of a PGP key:
+The OpenPGP-based structure in DER format will start with `---BEGIN PGP` blocks. For example, the public keys start with `-----BEGIN PGP PUBLIC KEY BLOCK-----`. PKI provides `PKI.readPGP()` function which attempts to parse a PGP key:
 
 ```
 ## get a PGP key
-a = readLines("https://tukaani.org/misc/lasse_collin_pubkey.txt")
-## base64 decode the payload part
-bin = base64enc::base64decode(a[-grep("^---",a)])
+key = readLines("https://tukaani.org/misc/lasse_collin_pubkey.txt")
 ## parse
-> str(ki <- PKI:::PKI.parse.pgp.key(bin))
-List of 5
- $ user.id     : chr "Lasse Collin <lasse.collin@tukaani.org>"
- $ pub.key     :List of 5
-  ..$ algorithm: chr "RSA"
-  ..$ public   :Dotted pair list of 2
-  .. ..$ : raw [1:512] b1 83 f2 2e ...
-  .. ..$ : raw [1:3] 01 00 01
-  ..$ private  : NULL
-  ..$ created  : num 1.29e+09
-  ..$ user.id  : chr "Lasse Collin <lasse.collin@tukaani.org>"
- $ priv.key    : NULL
- $ pub.subkeys :Dotted pair list of 1
-  ..$ :List of 5
+> str(ki <- PKI:::PKI.readPGP(key))
+List of 1
+ $ :List of 5
+  ..$ user.id     : chr "Lasse Collin <lasse.collin@tukaani.org>"
+  ..$ pub.key     :List of 5
   .. ..$ algorithm: chr "RSA"
   .. ..$ public   :Dotted pair list of 2
-  .. .. ..$ : raw [1:512] bf c5 c0 a7 ...
+  .. .. ..$ : raw [1:512] b1 83 f2 2e ...
   .. .. ..$ : raw [1:3] 01 00 01
   .. ..$ private  : NULL
   .. ..$ created  : num 1.29e+09
-  .. ..$ user.id  : NULL
- $ priv.subkeys: NULL
+  .. ..$ user.id  : chr "Lasse Collin <lasse.collin@tukaani.org>"
+  ..$ priv.key    : NULL
+  ..$ pub.subkeys :Dotted pair list of 1
+  .. ..$ :List of 5
+  .. .. ..$ algorithm: chr "RSA"
+  .. .. ..$ public   :Dotted pair list of 2
+  .. .. .. ..$ : raw [1:512] bf c5 c0 a7 ...
+  .. .. .. ..$ : raw [1:3] 01 00 01
+  .. .. ..$ private  : NULL
+  .. .. ..$ created  : num 1.29e+09
+  .. .. ..$ user.id  : NULL
+  ..$ priv.subkeys: NULL
 ```
 
 RSA keys are fortunately compatible so the first entry is the modulus and the second in the exponent, thus they can be converted or used as follows:
 
 ```
-> PKI:::PKI.mkRSApubkey(ki$pub.key$public[[1]], k$pub.key$public[[2]], "PEM")
+> PKI:::PKI.mkRSApubkey(ki[[1]]$pub.key$public[[1]], k[[1]]$pub.key$public[[2]], "PEM")
  [1] "-----BEGIN PUBLIC KEY-----"                                      
  [2] "MIICITANBgkqhkiG9w0BAQEFAAOCAg4AMIICCQKCAgCxg/IuXERlDB48JBWmF4Nx"
  [3] "NUuuup1IhJAJyFGFSKh3OGAO2ArdsNuRLjANsFXA7m7P5eTFcG+BoHHuAVYmKnI3"
